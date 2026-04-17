@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electric Field Lab - Thesis Version</title>
+
+<style>
+body{
+    margin:0;
+    font-family:Arial;
+    background:#e0f2fe;
+}
+#container{
+    display:flex;
+    height:100vh;
+}
+#panel{
+    width:280px;
+    background:#1e40af;
+    color:white;
+    padding:15px;
+}
+h2{text-align:center;}
+
+button{
+    width:100%;
+    padding:10px;
+    margin:5px 0;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+}
+
+#addPos{background:#ef4444;color:white;}
+#addNeg{background:#3b82f6;color:white;}
+#clear{background:#facc15;color:black;}
+
+label{font-size:14px;}
+
+input[type="range"]{
+    width:100%;
+}
+
+.toggle{
+    margin-top:10px;
+}
+
+#canvas{
+    flex:1;
+    background:white;
+}
+</style>
+</head>
+
+<body>
+
+<div id="container">
+
+<div id="panel">
+<h2>Electric Field Lab</h2>
+
+<button id="addPos">Add + Charge</button>
+<button id="addNeg">Add − Charge</button>
+<button id="clear">Clear</button>
+
+<label>Charge Strength</label>
+<input type="range" min="-10" max="10" value="5" id="chargeSlider">
+
+<div class="toggle">
+<label><input type="checkbox" id="fieldToggle" checked> Show Field Lines</label><br>
+<label><input type="checkbox" id="equipToggle" checked> Show Equipotential</label>
+</div>
+
+<hr>
+
+<p id="info">E = 0 N/C<br>r = 0 px</p>
+
+</div>
+
+<canvas id="canvas"></canvas>
+
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function resize(){
+    canvas.width = window.innerWidth - 280;
+    canvas.height = window.innerHeight;
+}
+resize();
+window.onresize = resize;
+
+let charges=[];
+let dragging=null;
+let testPoint={x:300,y:200};
+const k=8000;
+
+document.getElementById("addPos").onclick=()=>addCharge(5);
+document.getElementById("addNeg").onclick=()=>addCharge(-5);
+document.getElementById("clear").onclick=()=>charges=[];
+
+function addCharge(q){
+    charges.push({
+        x:canvas.width/2,
+        y:canvas.height/2,
+        q:q,
+        r:20
+    });
+}
+
+canvas.addEventListener("mousedown",e=>{
+    let rect=canvas.getBoundingClientRect();
+    let x=e.clientX-rect.left;
+    let y=e.clientY-rect.top;
+
+    for(let c of charges){
+        if(Math.hypot(x-c.x,y-c.y)<c.r){
+            dragging=c;
+            return;
+        }
+    }
+    testPoint={x,y};
+});
+
+canvas.addEventListener("mousemove",e=>{
+    if(dragging){
+        let rect=canvas.getBoundingClientRect();
+        dragging.x=e.clientX-rect.left;
+        dragging.y=e.clientY-rect.top;
+    }
+});
+
+canvas.addEventListener("mouseup",()=>dragging=null);
+
+document.getElementById("chargeSlider").oninput=(e)=>{
+    if(dragging){
+        dragging.q=parseFloat(e.target.value);
+    }
+};
+
+function fieldAt(x,y){
+    let Ex=0,Ey=0;
+
+    for(let c of charges){
+        let dx=x-c.x;
+        let dy=y-c.y;
+        let r=Math.hypot(dx,dy);
+
+        if(r<10) continue;
+
+        let E=k*c.q/(r*r);
+
+        Ex += E*(dx/r);
+        Ey += E*(dy/r);
+    }
+
+    return {Ex,Ey,mag:Math.hypot(Ex,Ey)};
+}
+
+function drawCharges(){
+    for(let c of charges){
+        ctx.beginPath();
+        ctx.arc(c.x,c.y,c.r,0,Math.PI*2);
+        ctx.fillStyle=c.q>0?"red":"blue";
+        ctx.fill();
+
+        ctx.fillStyle="white";
+        ctx.textAlign="center";
+        ctx.textBaseline="middle";
+        ctx.fillText(c.q>0?"+":"−",c.x,c.y);
+    }
+}
+
+function drawFieldLines(){
+    if(!document.getElementById("fieldToggle").checked) return;
+
+    for(let c of charges){
+        for(let angle=0;angle<Math.PI*2;angle+=Math.PI/10){
+            let x=c.x + Math.cos(angle)*c.r;
+            let y=c.y + Math.sin(angle)*c.r;
+
+            ctx.beginPath();
+            ctx.moveTo(x,y);
+
+            for(let i=0;i<120;i++){
+                let f=fieldAt(x,y);
+                let step=5;
+
+                if(c.q<0) step*=-1;
+
+                x += (f.Ex/f.mag)*step;
+                y += (f.Ey/f.mag)*step;
+
+                ctx.lineTo(x,y);
+
+                if(x<0||x>canvas.width||y<0||y>canvas.height) break;
+            }
+
+            ctx.strokeStyle="black";
+            ctx.stroke();
+        }
+    }
+}
+
+function drawEquipotential(){
+    if(!document.getElementById("equipToggle").checked) return;
+
+    let grid=20;
+    for(let x=0;x<canvas.width;x+=grid){
+        for(let y=0;y<canvas.height;y+=grid){
+            let V=0;
+
+            for(let c of charges){
+                let r=Math.hypot(x-c.x,y-c.y);
+                if(r<10) continue;
+                V += k*c.q/r;
+            }
+
+            let shade=Math.min(255,Math.abs(V)/50);
+            ctx.fillStyle=`rgb(${shade},${shade},255)`;
+            ctx.fillRect(x,y,grid,grid);
+        }
+    }
+}
+
+function drawTest(){
+    ctx.beginPath();
+    ctx.arc(testPoint.x,testPoint.y,7,0,Math.PI*2);
+    ctx.fillStyle="green";
+    ctx.fill();
+
+    let f=fieldAt(testPoint.x,testPoint.y);
+
+    // VECTOR ARROW
+    ctx.beginPath();
+    ctx.moveTo(testPoint.x,testPoint.y);
+    ctx.lineTo(testPoint.x + f.Ex*0.05, testPoint.y + f.Ey*0.05);
+    ctx.strokeStyle="green";
+    ctx.stroke();
+
+    // DISTANCE (to first charge)
+    let rValue = 0;
+    if(charges.length>0){
+        let dx=testPoint.x-charges[0].x;
+        let dy=testPoint.y-charges[0].y;
+        rValue = Math.hypot(dx,dy);
+    }
+
+    document.getElementById("info").innerHTML =
+        "E = " + f.mag.toFixed(2) + " N/C<br>" +
+        "r = " + rValue.toFixed(2) + " px";
+}
+
+function animate(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    drawEquipotential();
+    drawFieldLines();
+    drawCharges();
+    drawTest();
+
+    requestAnimationFrame(animate);
+}
+animate();
+</script>
+
+</body>
+</html>
